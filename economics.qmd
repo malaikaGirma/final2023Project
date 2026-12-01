@@ -1,0 +1,393 @@
+---
+title: "Did Less Developed Countries Catch Up in terms of their Economic progress?"
+format: 
+    dashboard:
+        scrolling: true 
+        embed-resources: true
+        include-in-header:
+            text: |
+                <style>
+                svg.mermaid-js { display: block; margin: 0 auto !important; }
+                </style>
+jupyter: python3
+---
+
+```{python}
+#| include: false
+import pandas as pd
+import plotly.express as px
+import numpy as np
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+```
+
+
+```{python}
+#| include: false
+df_gdp = pd.read_csv("../project2.1/otherDataSources/gdpPerCapita/data.csv", skiprows=4)
+
+# Keep country information and years 1999–2019
+year_columns_gdp = [str(year) for year in range(1999, 2020)]
+
+df_gdp = df_gdp[["Country Name", "Country Code"] + year_columns_gdp]
+
+# Drop rows that are entirely null
+df_gdp = df_gdp.dropna(axis=0, how="all")
+
+# Drop columns that are entirely null
+df_gdp = df_gdp.dropna(axis=1, how="all")
+
+# Load World Bank country metadata
+country_metadata = pd.read_csv("../project2.1/otherDataSources/gdpPerCapita/Metadata_Country.csv")
+
+# Get codes belonging to individual countries/economies
+country_codes = country_metadata.loc[
+    country_metadata["Region"].notna() &
+    country_metadata["IncomeGroup"].notna(),
+    "Country Code"
+]
+
+# Keep only individual countries/economies in GDP dataset
+df_gdp = df_gdp[df_gdp["Country Code"].isin(country_codes)]
+
+# Remove all rows containing at least one null value
+df_gdp = df_gdp.dropna().reset_index(drop=True)
+
+```
+
+## Row {height=660px}
+
+### Column {width=70%}
+```{python}
+#| title: "GDP per Capita Across the World (1999–2019)"
+
+# Identify all year columns
+year_columns_gdp = [col for col in df_gdp.columns if str(col).isdigit()]
+
+# Convert from wide format to long format
+gdp_long = df_gdp.melt(
+    id_vars=["Country Name", "Country Code"],
+    value_vars=year_columns_gdp,
+    var_name="Year",
+    value_name="GDP per capita"
+)
+
+# Convert data types
+gdp_long["Year"] = gdp_long["Year"].astype(str)
+gdp_long["GDP per capita"] = pd.to_numeric(
+    gdp_long["GDP per capita"], errors="coerce"
+)
+
+# Sort chronologically
+gdp_long = gdp_long.sort_values("Year")
+
+fig = px.choropleth(
+    gdp_long,
+    locations="Country Code",
+    color="GDP per capita",
+    hover_name="Country Name",
+    animation_frame="Year",
+    color_continuous_scale="Blues",
+    range_color=(0, 100000),
+    projection="natural earth" #can delete?
+)
+
+fig = fig.update_traces(
+    marker_line_color="#555555",
+    marker_line_width=0.5
+)
+
+fig = fig.update_layout(
+    geo=dict(
+        showframe=False,
+        showcoastlines=True,
+        projection_type="equirectangular",
+        showland=True,
+        landcolor="white",
+        lataxis_range=[-58, 85]
+    ),
+    coloraxis_colorbar=dict(
+        title=dict(text="GDP per Capita (US$)", side="right"),
+        tickvals=[0, 25000, 50000, 75000, 100000],
+        ticktext=["0", "25k", "50k", "75k", "100k+"],
+        len=0.8,
+        thickness=18
+    ),
+    margin=dict(l=0, r=0, t=10, b=150),
+    height=560
+)
+
+fig.show()
+```
+### Column {width=30%}
+::: {.card title="What Figure 1 shows" .flow}
+This map provides an overview of how GDP per capita has changed across countries over the two-decade period. Notice that, in 1999, Western nations, particularly those in North America, Europe, and Australia, already had considerably higher GDP per capita than countries across Africa, South America, and Asia. Over the following two decades, these wealthier nations continued to experience substantial growth. Although countries in regions such as Africa also made progress, the gap in GDP per capita between them and Western nations became more significant by 2019.   
+:::
+
+
+## Row {height=700px}
+```{python}
+#| title: "Initial GDP per Capita vs. Average Annual Growth (1999–2019)"
+
+# df_gdp is already wide and null-free, so just add Region from the metadata
+gdp_growth = df_gdp[["Country Name", "Country Code", "1999", "2019"]].merge(
+    country_metadata[["Country Code", "Region"]], on="Country Code"
+)
+
+# Remove zero or negative GDP per capita (needed for the log scale)
+gdp_growth = gdp_growth[(gdp_growth["1999"] > 0) & (gdp_growth["2019"] > 0)].copy()
+
+# Average annual growth (CAGR) over 20 years
+gdp_growth["Average Annual Growth"] = (
+    ((gdp_growth["2019"] / gdp_growth["1999"]) ** (1 / 20) - 1) * 100
+)
+
+gdp_growth = gdp_growth.rename(columns={"1999": "GDP per Capita (1999)"})
+
+fig = px.scatter(
+    gdp_growth,
+    x="GDP per Capita (1999)",
+    y="Average Annual Growth",
+    color="Region",
+    hover_name="Country Name",
+    hover_data={
+        "GDP per Capita (1999)": ":,.2f",
+        "Average Annual Growth": ":.2f",
+        "Region": True
+    },
+    template="plotly_white"
+)
+
+# Overall trendline
+x = gdp_growth["GDP per Capita (1999)"].values
+y = gdp_growth["Average Annual Growth"].values
+slope, intercept = np.polyfit(np.log10(x), y, 1)
+trend_x = np.geomspace(x.min(), x.max(), 100)
+trend_y = slope * np.log10(trend_x) + intercept
+
+fig = fig.add_trace(
+    go.Scatter(
+        x=trend_x,
+        y=trend_y,
+        mode="lines",
+        name="Overall trend",
+        line=dict(color="black", dash="dash", width=2)
+    )
+)
+
+fig = fig.update_xaxes(type="log")
+
+# Update layout
+fig = fig.update_layout(
+    height=620,
+    margin=dict(l=80, r=250, t=20, b=90, autoexpand=False),
+    xaxis_title="GDP per Capita in 1999 ($, logarithmic scale)",
+    legend=dict(
+        orientation="h",
+        x=1.02,
+        xanchor="left",
+        y=1,
+        yanchor="top",
+        entrywidth=340,
+        entrywidthmode="pixels",
+        title=dict(text="Region", side="top")
+    )
+)
+
+# Y-axis label (drawn separately so it stays visible)
+fig = fig.add_annotation(
+    text="Average Annual GDP per Capita Growth (%)",
+    textangle=-90,
+    xref="paper", yref="paper",
+    x=0, y=0.5,
+    xshift=-62,
+    xanchor="center", yanchor="middle",
+    showarrow=False,
+    font=dict(size=14)
+)
+
+fig.show()
+```      
+## Row 
+::: {.card title="What Figure 2 shows" .flow}
+Although the map shows that countries with initially high GDP per capita continued to increase their wealth, while countries that started with low GDP per capita remained significantly behind, the following line chart reveals an interesting pattern. The downward-sloping regression line indicates a negative relationship between initial GDP per capita and subsequent average annual growth. In other words, countries with lower GDP per capita in 1999 generally experienced faster growth over the following two decades, while wealthier countries tended to experience slower growth. This suggests that, although poorer countries are growing at faster rates, their low starting levels of GDP per capita mean that it will take considerable time for them to catch up with wealthier nations. Therefore, even when poorer countries grow faster in percentage terms, they may still remain far behind countries that began with much stronger economies. 
+:::
+
+## Row {height=860px}
+### Column {width=50%}
+```{python}
+#| include: false
+
+# Reuse the long table from the map above
+gdp_panel = gdp_long.rename(columns={"GDP per capita": "GDP per Capita"})
+gdp_panel["Year"] = gdp_panel["Year"].astype(int)
+
+# 5 richest and 5 poorest countries in 1999
+gdp_1999 = gdp_panel[gdp_panel["Year"] == 1999]
+highest_5 = gdp_1999.nlargest(5, "GDP per Capita")
+lowest_5 = gdp_1999.nsmallest(5, "GDP per Capita")
+
+group_mapping = {
+    **dict.fromkeys(highest_5["Country Name"], "Highest 5 in 1999"),
+    **dict.fromkeys(lowest_5["Country Name"], "Lowest 5 in 1999"),
+}
+
+# Keep these same 10 countries for every year
+gdp_extremes = gdp_panel[gdp_panel["Country Name"].isin(list(group_mapping))].copy()
+gdp_extremes["Group"] = gdp_extremes["Country Name"].map(group_mapping)
+
+# Year-over-year growth (%) for each of the 10 countries
+gdp_extremes = gdp_extremes.sort_values(["Country Name", "Year"])
+gdp_extremes["GDP per Capita Growth"] = (
+    gdp_extremes.groupby("Country Name")["GDP per Capita"].pct_change() * 100
+)
+
+# Average growth per group and year (simple average of the 5 countries)
+group_growth = (
+    gdp_extremes.groupby(["Group", "Year"])["GDP per Capita Growth"]
+    .mean()
+    .reset_index()
+)
+```
+### Column {width=50%}
+```{python}
+#| title: "GDP per Capita and Average Annual Growth: 5 Richest vs. 5 Poorest in 1999"
+
+def make_synced_figure():
+    color_map = {"Highest 5 in 1999": "#2878B5", "Lowest 5 in 1999": "#E69F00"}
+    group_order = ["Highest 5 in 1999", "Lowest 5 in 1999"]
+
+    years = sorted(gdp_extremes["Year"].unique())
+    blue_countries = highest_5["Country Name"].tolist()
+    orange_countries = lowest_5["Country Name"].tolist()
+
+    # Average growth per group and year (rows = years, columns = groups)
+    growth_wide = (
+        group_growth.dropna(subset=["GDP per Capita Growth"])
+        .pivot(index="Year", columns="Group", values="GDP per Capita Growth")
+        .sort_index()
+    )
+
+    def bar_state(year):
+        """Bar x-values, y-positions and country labels (top to bottom) for one year."""
+        yearly = gdp_extremes[gdp_extremes["Year"] == year].set_index("Country Name")
+        state, labels = {}, []
+        for group, countries, offset in [
+            ("Highest 5 in 1999", blue_countries, 0),
+            ("Lowest 5 in 1999", orange_countries, 5),
+        ]:
+            gdp = yearly.loc[countries, "GDP per Capita"]
+            ranked = gdp.sort_values(ascending=False).index.tolist()
+            state[group] = {"x": gdp.tolist(), "y": [ranked.index(c) + offset for c in countries]}
+            labels += ranked
+        return state, labels
+
+    def line_state(year):
+        """Line x/y per group, using only years up to and including `year`."""
+        upto = growth_wide.loc[growth_wide.index <= year]
+        return {g: {"x": upto.index.tolist(), "y": upto[g].tolist()} for g in group_order}
+
+    fig = make_subplots(
+        rows=1, cols=2,
+        column_widths=[0.55, 0.45],
+        horizontal_spacing=0.12,
+        subplot_titles=("GDP per Capita (Current US$)", "Average Annual GDP per Capita Growth (%)")
+    )
+
+    first_bars, first_labels = bar_state(years[0])
+    first_lines = line_state(years[0])
+
+    # Traces 0-1: bars
+    for group, countries in [("Highest 5 in 1999", blue_countries), ("Lowest 5 in 1999", orange_countries)]:
+        fig.add_trace(
+            go.Bar(
+                name=group, legendgroup=group,
+                x=first_bars[group]["x"], y=first_bars[group]["y"],
+                orientation="h", marker_color=color_map[group],
+                ids=countries, customdata=countries,
+                hovertemplate="<b>%{customdata}</b><br>GDP per Capita: $%{x:,.2f}<extra></extra>"
+            ),
+            row=1, col=1
+        )
+
+    # Traces 2-3: lines (start empty, grow year by year)
+    for group in group_order:
+        fig.add_trace(
+            go.Scatter(
+                name=group, legendgroup=group, showlegend=False,
+                x=first_lines[group]["x"], y=first_lines[group]["y"],
+                mode="lines+markers", line=dict(color=color_map[group], width=3),
+                hovertemplate="%{x}: %{y:.2f}%<extra>" + group + "</extra>"
+            ),
+            row=1, col=2
+        )
+
+    # Animation frames: all four traces update together
+    frames = []
+    for year in years:
+        bars, labels = bar_state(year)
+        lines = line_state(year)
+        frames.append(
+            go.Frame(
+                name=str(year),
+                traces=[0, 1, 2, 3],
+                data=[
+                    go.Bar(x=bars[group_order[0]]["x"], y=bars[group_order[0]]["y"], ids=blue_countries),
+                    go.Bar(x=bars[group_order[1]]["x"], y=bars[group_order[1]]["y"], ids=orange_countries),
+                    go.Scatter(x=lines[group_order[0]]["x"], y=lines[group_order[0]]["y"]),
+                    go.Scatter(x=lines[group_order[1]]["x"], y=lines[group_order[1]]["y"]),
+                ],
+                layout=go.Layout(yaxis=dict(tickvals=list(range(10)), ticktext=labels))
+            )
+        )
+    fig.frames = frames
+
+    # Fixed axes so nothing rescales while playing
+    growth_min, growth_max = growth_wide.min().min(), growth_wide.max().max()
+    pad = (growth_max - growth_min) * 0.08
+
+    fig = fig.update_xaxes(range=[0, gdp_extremes["GDP per Capita"].max() * 1.1], row=1, col=1)
+    fig = fig.update_yaxes(tickvals=list(range(10)), ticktext=first_labels, range=[9.5, -0.5], row=1, col=1)
+    fig = fig.update_xaxes(title_text="Year", range=[years[0] - 0.5, years[-1] + 0.5], dtick=2, row=1, col=2)
+    fig = fig.update_yaxes(range=[growth_min - pad, growth_max + pad], row=1, col=2)
+    fig = fig.add_hline(y=0, line_dash="dot", line_color="gray", row=1, col=2)
+
+    fig = fig.update_layout(
+        template="plotly_white",
+        height=720,
+        margin=dict(l=150, r=30, t=90, b=230, autoexpand=False),
+        legend=dict(orientation="h", x=0.5, xanchor="center", y=1.14, yanchor="bottom",
+                    entrywidth=210, entrywidthmode="pixels"),
+        updatemenus=[dict(
+            type="buttons", showactive=False, direction="left",
+            x=0, y=-0.2, xanchor="left", yanchor="top", pad=dict(t=40, r=10),
+            buttons=[
+                dict(label="&#9654;", method="animate",
+                     args=[None, {"frame": {"duration": 1000, "redraw": True},
+                                  "transition": {"duration": 500}, "fromcurrent": True}]),
+                dict(label="&#10074;&#10074;", method="animate",
+                     args=[[None], {"mode": "immediate", "frame": {"duration": 0, "redraw": False}}]),
+            ]
+        )],
+        sliders=[dict(
+            active=0, x=0.15, y=-0.2, len=0.85, pad=dict(t=45, b=10),
+            currentvalue={"prefix": "Year: ", "offset": 15},
+            steps=[dict(method="animate",
+                        args=[[str(year)], {"mode": "immediate",
+                                            "frame": {"duration": 500, "redraw": True},
+                                            "transition": {"duration": 300}}],
+                        label=str(year))
+                   for year in years]
+        )]
+    )
+    return fig
+
+fig_sync = make_synced_figure()
+fig_sync.show()
+```
+## Row
+::: {.card title="What Figure 3 shows" .flow}
+The graph on the left highlights five of the richest and five of the poorest countries, ranked by GDP per capita in 1999, and tracks how their GDP per capita changed over the following two decades. We can see that the five richest countries continued to experience substantial increases in GDP per capita, while the five poorest countries remained significantly behind, even by 2019.
+
+However, the graph on the right tells a slightly different story. It tracks the average annual GDP per capita growth rates of both groups and shows that, during much of the 20-year period, the poorer countries actually experienced higher growth rates than the wealthier countries. This illustrates the economic principle of convergence, which suggests that countries with lower initial levels of GDP per capita tend to have greater potential for economic growth. However, despite experiencing higher growth rates, the poorest countries were unable to close the gap with wealthier nations over this period. This is because growing from a much lower starting point does not necessarily translate into catching up, particularly when the difference in initial GDP per capita is so substantial.       
+:::

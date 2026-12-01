@@ -1,0 +1,67 @@
+---
+title: "Home"
+format:
+    dashboard:
+        scrolling: true
+        include-in-header:
+            text: |
+                <style>
+                svg.mermaid-js { display: block; margin: 0 auto !important; }
+                </style>
+jupyter: python3
+---
+
+## Row
+
+::: {.card title="Project Goals and Research Question" .flow}
+The goal of this project was to examine how global development has changed between 1999 and 2019 and determine whether developmental gaps between more and less developed countries have narrowed or widened over time. To investigate this question, we examined three key dimensions of global development: Economic Development, Education, and Health. Each dimension was evaluated using a set of indicators that collectively provide insight into changes in development across countries and regions.
+
+1. **Economic Development:** How has economic development changed across countries since 1999, and have economic disparities between countries narrowed or widened?
+2. **Education:** How has education changed across countries since 1999, and have educational disparities between countries narrowed or widened?
+3. **Health:** How has health changed across countries since 1999, and have health disparities between countries narrowed or widened?
+
+
+The following flowchart provides an overview of the project's structure and the different dimensions and indicators used in our analysis:
+:::
+
+## Row
+
+::: {.card title="Project Structure" .flow}
+```{mermaid}
+flowchart TD
+    A["Global Development<br/>1999–2019"] --> B["Economic Development"]
+    A --> C["Education"]
+    A --> D["Health"]
+    B --> B1["GDP per Capita"]
+    C --> C1["Education Completion (primary, secondary, tertiary)"]
+    D --> D1["Life Expectancy"]
+
+    classDef root fill:#12263f,stroke:#12263f,color:#fff
+    classDef dim fill:#2f7fb8,stroke:#2f7fb8,color:#fff
+    classDef ind fill:#fff,stroke:#6b7a90,color:#1f2937
+    class A root
+    class B,C,D dim
+    class B1,B2,C1,C2,D1,D2 ind
+```
+:::
+
+## Row
+
+::: {.card title="Brief Overview of the Data Set" .flow}
+The primary source of data for this dashboard was the World Bank, obtained through the [World Bank Data by Indicators GitHub repository](https://github.com/light-and-salt/World-Bank-Data-by-Indicators). The dataset contains information on more than 250 countries and territories, covering the years 1960 to 2020. It includes a wide range of development indicators, including economic performance, health, gender, infrastructure, poverty, and education.
+
+The dataset had already undergone an initial cleaning process by its GitHub contributor. However, despite this preprocessing, many indicators contained missing (null) values for certain countries and years. This may be due to differences in countries' data collection and reporting capabilities, as well as the availability of historical records. These gaps were particularly noticeable in earlier years and for certain countries, making it difficult to conduct a consistent comparison across the entire dataset.
+
+To address some of these gaps and ensure that the dashboard included the necessary indicators for our analysis, we supplemented the original dataset with additional data from other sources, primarily the World Bank's official data portal. These additional sources are outlined below:
+
+1. **Economic Development**
+   
+    - [GDP Per Capita](https://data.worldbank.org/indicator/NY.GDP.PCAP.CD): Additional data retrieved from the World Bank, as this indicator was not included in the original dataset.
+
+:::
+
+## Row
+
+::: {.card title="Key Insights" .flow}
+[Key insights to be added.]
+:::

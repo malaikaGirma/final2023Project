@@ -1,0 +1,16 @@
+project:
+  type: website
+  output-dir: docs
+
+website:
+  title: "World Bank Data"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+      - href: economics.qmd
+        text: Economics
+      - href: education.qmd
+        text: Education
+      - href: health.qmd
+        text: Health

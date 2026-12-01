@@ -1,0 +1,829 @@
+---
+title: "Did Less Developed Countries Catch Up in Education?"
+format:
+  dashboard:
+    embed-resources: true
+    scrolling: true
+    include-in-header:
+      text: |
+        <style>
+        .section-card { background: #eef3fa; border: none; border-left: 6px solid #1b64be; }
+        .section-title { font-size: 1.7rem; font-weight: 700; color: #0e3d7e; margin: 0 0 0.3rem 0; }
+        .section-card p { margin-bottom: 0.2rem; }
+        .bslib-value-box, .bslib-value-box .value-box-title,
+        .bslib-value-box .value-box-value, .bslib-value-box .value-box-showcase i { color: #ffffff; }
+        .bslib-value-box .value-box-title { font-size: 0.95rem; }
+        .bslib-value-box .value-box-value { font-size: 1.55rem !important; white-space: nowrap; }
+        .bslib-value-box .value-box-showcase i { opacity: 0.85; }
+        .tab-hidden { display: none !important; }
+        .tab-top .bslib-full-screen-enter { display: none !important; }
+        .tab-top { position: sticky; top: 0; z-index: 40; background: #ffffff; padding: 6px 0 8px 0; align-self: start; height: auto !important; }
+        .tab-top .card { background: #ffffff; box-shadow: 0 2px 6px rgba(15, 40, 80, 0.12); }
+        .topbar { display: flex !important; flex-direction: row !important; flex-wrap: wrap; gap: 28px; align-items: flex-start; font-size: 0.86rem; line-height: 1.25; }
+        .topbar .blk { min-width: 150px; }
+        .topbar .ctl-h { font-weight: 700; color: #0e3d7e; margin-bottom: 4px; }
+        .topbar .chk { display: flex !important; flex-direction: row !important; flex-wrap: wrap; gap: 4px 14px; }
+        .topbar label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+        .topbar .sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+        .topbar #ctl-country { width: 210px; padding: 4px 6px; border: 1px solid #b9c4d4; border-radius: 4px; font-size: 0.84rem; }
+        .topbar .ctl-n { color: #6b7785; font-size: 0.78rem; margin-left: 6px; }
+        .topbar .lnk { border: none; background: none; color: #1b64be; padding: 2px 4px; cursor: pointer; font-size: 0.8rem; text-decoration: underline; }
+        .topbar .seg { display: flex; flex-direction: row !important; flex-wrap: nowrap; }
+        .topbar .seg button { flex: 0 0 auto; width: auto; }
+        .topbar .seg button { border: 1px solid #b9c4d4; background: #fff; padding: 4px 12px; font-size: 0.82rem; cursor: pointer; }
+        .topbar .seg button:first-child { border-radius: 4px 0 0 4px; }
+        .topbar .seg button:last-child { border-radius: 0 4px 4px 0; }
+        .topbar .seg button.on { background: #1b64be; border-color: #1b64be; color: #fff; }
+        .tabbar { display: flex !important; flex-direction: row !important; flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; text-align: left; gap: 4px; margin-bottom: 10px; border-bottom: 2px solid #dde3ec; }
+        #ctl-wrap.tab-hidden { display: none !important; }
+        .tabbtn { width: auto; flex: 0 0 auto; border: none; background: none; padding: 8px 14px; font-size: 0.92rem; color: #4a5a70; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+        .tabbtn:hover { color: #0e3d7e; }
+        .tabbtn.on { color: #0e3d7e; font-weight: 700; border-bottom-color: #1b64be; }
+        </style>
+    include-after-body:
+      text: |
+        <script>
+        // Plotly caches text measurements from its first draw. On a hidden or still-sizing
+        // card those are wrong, which squashes legends and dropdown menus. The first time a
+        // chart is visible, nudge its font size by 0.01px so Plotly re-measures every label.
+        (function () {
+          var seen = new WeakSet();
+          function remeasure(gd) {
+            if (!window.Plotly || gd.offsetWidth === 0) { return; }
+            var size = (gd.layout.font && gd.layout.font.size) || 12;
+            Plotly.relayout(gd, { "font.size": size + 0.01 });
+          }
+          window.addEventListener("load", function () {
+            setTimeout(function () {
+              var io = new IntersectionObserver(function (entries) {
+                entries.forEach(function (e) {
+                  if (e.isIntersecting && !seen.has(e.target)) {
+                    seen.add(e.target);
+                    setTimeout(function () { remeasure(e.target); }, 250);
+                  }
+                });
+              }, { rootMargin: "2500px 0px" });
+              document.querySelectorAll(".js-plotly-plot").forEach(function (g) { io.observe(g); });
+            }, 500);
+          });
+        })();
+        </script>
+        <script>
+        (function () {
+          var HILITE = "#d9480f";
+          var ST = { tab: 0, l: 0, s: 0, groups: [true, true, true, true], country: null, m: 0, p: 1 };
+          var G = {}, EDU = null;
+
+          function $(id) { return document.getElementById(id); }
+          function med(a) {
+            var v = a.filter(function (x) { return x != null && !isNaN(x); }).sort(function (x, y) { return x - y; });
+            var n = v.length; if (!n) { return null; }
+            return n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+          }
+          function found() {
+            document.querySelectorAll(".js-plotly-plot").forEach(function (gd) {
+              var m = gd.layout && gd.layout.meta;
+              if (m && m.id) { G[m.id] = gd; }
+            });
+            return G.lines && G.regions && G.invest;
+          }
+          function idxK(gd, k) { for (var i = 0; i < gd.data.length; i++) { if ((gd.data[i].meta || {}).k === k) { return i; } } return -1; }
+          function setVis(gd, fn) {
+            var vis = gd.data.map(function (t) { return !!fn(t.meta || {}); });
+            return Plotly.restyle(gd, { visible: vis });
+          }
+          function sexName() { return EDU.sexes[ST.s]; }
+          function lvName() { return EDU.levels[ST.l]; }
+          function cName() { return ST.country ? EDU.countries[ST.country].n : ""; }
+
+          /* ---------- climb chart: income-group lines + gap (% of high-income level) ---------- */
+          function update1() {
+            var gd = G.lines, key = ST.l + "|" + ST.s;
+            setVis(gd, function (m) {
+              if (m.k === "ctry" || m.k === "ctrygap") { return false; }
+              if (m.l !== ST.l || m.s !== ST.s) { return false; }
+              if (m.g !== undefined && !ST.groups[m.g]) { return false; }
+              if (m.k === "ceil") { return ST.l < 2; }
+              return true;
+            });
+            var n = gd.layout.meta.notes[key];
+            Plotly.relayout(gd, {
+              "annotations[0].text": "Median: " + lvName() + " (" + sexName() + ")",
+              "annotations[2].text": n.text, "annotations[2].y": n.y, "annotations[2].yanchor": n.yanchor,
+              "annotations[2].yshift": n.yshift, "annotations[2].visible": ST.groups[0]
+            });
+            var iC = idxK(gd, "ctry"), iG = idxK(gd, "ctrygap");
+            var arr = ST.country && EDU.d[key][ST.country];
+            if (arr) {
+              var hiIdx = -1;
+              gd.data.forEach(function (t, i) { var m = t.meta || {}; if (m.k === "line" && m.l === ST.l && m.s === ST.s && m.g === 3) { hiIdx = i; } });
+              var hi = Array.from(gd.data[hiIdx].y);
+              var gap = arr.map(function (v, i) { return (v == null || hi[i] == null) ? null : (hi[i] - v) / hi[i] * 100; });
+              Plotly.restyle(gd, { x: [EDU.years], y: [arr], visible: [true], name: [cName()] }, [iC]);
+              Plotly.restyle(gd, { x: [EDU.years], y: [gap], visible: [true], name: [cName()] }, [iG]);
+            } else {
+              Plotly.restyle(gd, { visible: [false] }, [iC]);
+              Plotly.restyle(gd, { visible: [false] }, [iG]);
+            }
+          }
+
+          /* ---------- regions chart: drawn here from the embedded country data ---------- */
+          function update2() {
+            var gd = G.regions, D = EDU.d[ST.l + "|" + ST.s], yi = EDU.years.length - 1;
+            var rows = EDU.regions.map(function (r) {
+              var s = [], e = [];
+              Object.keys(D).forEach(function (c) {
+                var info = EDU.countries[c], a = D[c];
+                if (info.r !== r.key || !ST.groups[info.g]) { return; }
+                if (a[0] == null || a[yi] == null) { return; }
+                s.push(a[0]); e.push(a[yi]);
+              });
+              return { key: r.key, label: r.label, n: s.length, s: med(s), e: med(e) };
+            }).filter(function (r) { return r.n > 0; });
+            rows.sort(function (a, b) { return a.e - b.e; });          // furthest behind first
+            var k = rows.length, hiVals = [];
+            Object.keys(D).forEach(function (c) { if (EDU.countries[c].g === 3 && D[c][yi] != null) { hiVals.push(D[c][yi]); } });
+            var hi = med(hiVals);
+            var cx = [], cy = [], sx = [], ex = [], ys = [], cd = [], names = [];
+            rows.forEach(function (r, i) {
+              cx.push(r.s, r.e, null); cy.push(i, i, null);
+              sx.push(r.s); ex.push(r.e); ys.push(i); names.push(r.label);
+              cd.push([r.label, r.n, r.s, r.e]);
+            });
+            var iC = idxK(gd, "conn"), iS = idxK(gd, "start"), iE = idxK(gd, "end"),
+                iH = idxK(gd, "hi"), iY = idxK(gd, "ctry"), iY0 = idxK(gd, "ctry0");
+            Plotly.restyle(gd, { x: [cx], y: [cy] }, [iC]);
+            Plotly.restyle(gd, { x: [sx], y: [ys], customdata: [cd] }, [iS]);
+            Plotly.restyle(gd, { x: [ex], y: [ys], customdata: [cd] }, [iE]);
+            Plotly.restyle(gd, { x: [[hi, hi]], y: [[-0.5, k - 0.5]] }, [iH]);
+            var shown = false;
+            if (ST.country) {
+              var a = D[ST.country], info = EDU.countries[ST.country];
+              rows.forEach(function (r, i) {
+                if (r.key === info.r && a && a[0] != null && a[yi] != null) {
+                  shown = true;
+                  var cdC = [[cName(), info.r, EDU.groups[info.g], a[0], a[yi]]];
+                  Plotly.restyle(gd, { x: [[a[yi]]], y: [[i]], name: [cName()], visible: [true], customdata: [cdC] }, [iY]);
+                  Plotly.restyle(gd, { x: [[a[0]]], y: [[i]], visible: [true], customdata: [cdC] }, [iY0]);
+                }
+              });
+            }
+            if (!shown) { Plotly.restyle(gd, { visible: [false] }, [iY, iY0]); }
+            Plotly.relayout(gd, {
+              "yaxis.tickvals": ys, "yaxis.ticktext": names, "yaxis.range": [Math.max(k, 1) - 0.5, -0.5],
+              "xaxis.title.text": "Median across countries in the region: " + lvName() + " (" + sexName() + ")"
+            });
+          }
+
+          /* ---------- investment chart: its own measure / period buttons live inside the chart ---------- */
+          function update4() {
+            var gd = G.invest, key = ST.m + "|" + ST.p;
+            setVis(gd, function (m) {
+              if (m.k === "ctry") { return false; }
+              return m.m === ST.m && m.p === ST.p && (m.g === undefined || ST.groups[m.g]);
+            });
+            var r = gd.layout.meta.relay[key];
+            Plotly.relayout(gd, { "yaxis.title.text": r.ytitle, "xaxis.ticktext": r.ticktext });
+            var iC = idxK(gd, "ctry"), v = ST.country && EDU.spend[key][ST.country];
+            if (v != null) {
+              var info = EDU.countries[ST.country];
+              Plotly.restyle(gd, { x: [[info.g + EDU.jit[ST.country]]], y: [[v]], visible: [true], name: [cName()],
+                                   customdata: [[[cName(), info.r]]] }, [iC]);
+            } else { Plotly.restyle(gd, { visible: [false] }, [iC]); }
+          }
+
+          /* ---------- tabs ---------- */
+          function setText() {
+            var t = EDU.text[ST.l];
+            $("lvl-title").innerHTML = t.title;
+            $("txt-c1").innerHTML = t.c1;
+            $("txt-c2").innerHTML = t.c2;
+          }
+          function toggleRows(cls, show) {
+            document.querySelectorAll("." + cls).forEach(function (el) { el.classList.toggle("tab-hidden", !show); });
+          }
+          /* The page is a grid with one fixed-height track per row. Hidden rows would leave empty tracks,
+             so rebuild the track list from the rows that are showing. */
+          var rowH = null, kids = null;
+          function fixGrid() {
+            var first = document.querySelector(".tab-levels");
+            if (!first) { return; }
+            var p = first.parentElement;
+            if (!rowH) {
+              rowH = (p.style.gridTemplateRows || getComputedStyle(p).gridTemplateRows).split(" ");
+              kids = Array.from(p.children);
+            }
+            var topEl = document.querySelector(".tab-top");
+            var card = topEl.querySelector(".card");
+            var th = card ? card.offsetHeight + 12 : 100;
+            var tpl = [], n = 0;
+            kids.forEach(function (k, i) {
+              if (k.classList.contains("tab-hidden")) { return; }
+              n++;
+              tpl.push(k === topEl ? th + "px" : rowH[i]);
+              k.style.gridRow = (k === topEl) ? (n + " / -1") : String(n);
+              k.style.gridColumn = "1";
+            });
+            p.style.gridTemplateRows = tpl.join(" ");
+          }
+          function showTab(i) {
+            ST.tab = i;
+            document.querySelectorAll(".tabbtn").forEach(function (b) { b.classList.toggle("on", +b.dataset.i === i); });
+            toggleRows("tab-levels", i < 4); toggleRows("tab-invest", i === 4); toggleRows("tab-take", i === 5);
+            $("ctl-wrap").classList.toggle("tab-hidden", i >= 4);
+            fixGrid();
+            if (i < 4) { ST.l = i; setText(); update1(); update2(); }
+            setTimeout(function () {
+              Object.keys(G).forEach(function (k) { if (G[k].offsetWidth > 0) { Plotly.Plots.resize(G[k]); } });
+            }, 80);
+          }
+
+          function updateStatus() {
+            var el = $("ctl-country-status");
+            if (!ST.country) { el.textContent = ""; return; }
+            var info = EDU.countries[ST.country], a = EDU.d[ST.l + "|" + ST.s][ST.country];
+            var has = a && a.some(function (v) { return v != null; });
+            el.textContent = info.n + " (" + info.r + ", " + EDU.groups[info.g] + ")" +
+              (has ? "" : ": no data for this level and group");
+          }
+          function updateAll() { update1(); update2(); update4(); updateStatus(); }
+
+          function wire() {
+            EDU = G.regions.layout.meta.edu;
+            var dl = $("ctl-country-list");
+            Object.keys(EDU.countries).map(function (c) { return EDU.countries[c].n; }).sort().forEach(function (n) {
+              var o = document.createElement("option"); o.value = n; dl.appendChild(o);
+            });
+            document.querySelectorAll("#ctl-sex button").forEach(function (b) {
+              b.addEventListener("click", function () {
+                ST.s = +b.dataset.v;
+                document.querySelectorAll("#ctl-sex button").forEach(function (x) { x.classList.toggle("on", x === b); });
+                updateAll();
+              });
+            });
+            document.querySelectorAll("input[name=ctl-group]").forEach(function (el) {
+              el.addEventListener("change", function () { ST.groups[+el.value] = el.checked; updateAll(); });
+            });
+            $("ctl-country").addEventListener("change", function () {
+              var v = this.value.trim().toLowerCase(), hit = null;
+              Object.keys(EDU.countries).forEach(function (c) { if (EDU.countries[c].n.toLowerCase() === v) { hit = c; } });
+              ST.country = hit; updateAll();
+            });
+            $("ctl-country-clear").addEventListener("click", function () { $("ctl-country").value = ""; ST.country = null; updateAll(); });
+            document.querySelectorAll(".tabbtn").forEach(function (b) {
+              b.addEventListener("click", function () { showTab(+b.dataset.i); });
+            });
+            G.invest.on("plotly_buttonclicked", function (ev) {
+              if (ev.menu.name === "measure") { ST.m = ev.active; } else if (ev.menu.name === "period") { ST.p = ev.active; }
+              update4();
+            });
+            updateAll();
+            showTab(0);
+          }
+
+          var tries = 0, poll = setInterval(function () {
+            tries += 1;
+            if (found()) { clearInterval(poll); wire(); }
+            else if (tries > 100) { clearInterval(poll); }
+          }, 200);
+        })();
+        </script>
+jupyter: python3
+---
+
+```{python}
+#| include: false
+# ---------------------------------------------------------------
+# Setup: load the raw World Bank file, attach income groups and
+# regions, and build one tidy table per indicator (2000-2019 only).
+# ---------------------------------------------------------------
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import plotly.io as pio
+from plotly.subplots import make_subplots
+
+# Shared look: white background + a system font so labels are measured correctly
+TEMPLATE = go.layout.Template(pio.templates["plotly_white"])
+TEMPLATE.layout.font = dict(family="Arial, Helvetica, sans-serif", size=13, color="#333333")
+
+raw = pd.read_csv("allDataFiles/education/education-raw-2021.csv", skiprows=4)
+raw = raw.loc[:, ~raw.columns.str.startswith("Unnamed")]
+
+meta = pd.read_csv("allDataFiles/education/Metadata_Country_API_4_DS2_en_csv_v2_3054086.csv", encoding="utf-8-sig")
+# Keep real countries only: aggregates (e.g. "World") have no region / income group
+meta = meta[meta["Region"].notna() & meta["IncomeGroup"].notna()]
+meta = meta[["Country Code", "Region", "IncomeGroup"]]
+
+raw = raw.merge(meta, on="Country Code")
+n_countries = raw["Country Code"].nunique()
+
+GROUPS = ["Low income", "Lower middle income", "Upper middle income", "High income"]
+# One-hue ramp, light -> dark = poorer -> richer (validated ordinal ramp)
+COLOR = {"Low income": "#84b9f3", "Lower middle income": "#338ced",
+         "Upper middle income": "#1b64be", "High income": "#0e3d7e"}
+REGION_LABEL = {"Sub-Saharan Africa": "Sub-Saharan Africa",
+                "South Asia": "South Asia",
+                "Middle East & North Africa": "Middle East & N. Africa",
+                "Latin America & Caribbean": "Latin America & Caribbean",
+                "East Asia & Pacific": "East Asia & Pacific",
+                "Europe & Central Asia": "Europe & Central Asia"}   # North America has 1-3 countries: left out
+
+START_COLS = [str(y) for y in range(2000, 2005)]        # first value found 2000-04
+END_COLS = [str(y) for y in range(2019, 2014, -1)]      # latest value found 2015-19
+YEAR_COLS = [str(y) for y in range(2000, 2020)]         # 2020 is nearly empty, so stop at 2019
+
+
+def build(indicator, flip=False, min_valid=None):
+    """Return (one row per country with start/end values, yearly panel)."""
+    d = raw[raw["Indicator Name"] == indicator].copy()
+    vals = d[YEAR_COLS].astype(float)
+    if flip:
+        vals = 100 - vals
+    if min_valid is not None:                  # drop impossible zeros
+        vals = vals.where(vals > min_valid)
+
+    start = vals[START_COLS].bfill(axis=1).iloc[:, 0]
+    end = vals[END_COLS].bfill(axis=1).iloc[:, 0]
+
+    out = d[["Country Name", "Country Code", "IncomeGroup", "Region"]].rename(
+        columns={"Country Name": "Country"})
+    out = out.assign(start=start, end=end)
+    ok = out["start"].notna() & out["end"].notna()
+    out, vals = out[ok].copy(), vals[ok]
+
+    # Yearly panel: interpolate between survey years, hold the nearest value at the edges
+    panel = vals.interpolate(axis=1, limit_area="inside").ffill(axis=1).bfill(axis=1)
+    panel.columns = [int(c) for c in panel.columns]
+    panel["IncomeGroup"] = out["IncomeGroup"]
+    return out, panel
+
+
+# The four main levels of education used on every chart
+LEVELS = {
+    "Primary completion rate (%)":
+        "Primary completion rate, total (% of relevant age group)",
+    "Lower secondary completion rate (%)":
+        "Lower secondary completion rate, total (% of relevant age group)",
+    "Secondary enrollment (% gross)":
+        "School enrollment, secondary (% gross)",
+    "Tertiary enrollment (% gross)":
+        "School enrollment, tertiary (% gross)",
+}
+DATA = {label: build(name) for label, name in LEVELS.items()}
+labels = list(DATA)
+COMPLETION = labels[:2]          # rates that top out at 100%
+PRIM, LSEC, SECO, TERT = labels
+
+# ---- income-group summary used in the text and value boxes ----
+rows = []
+for label, (out, panel) in DATA.items():
+    med = out.groupby("IncomeGroup")[["start", "end"]].median()
+    gap0 = med.loc["High income", "start"] - med.loc["Low income", "start"]
+    gap1 = med.loc["High income", "end"] - med.loc["Low income", "end"]
+    rows.append(dict(indicator=label, n=len(out),
+                     n_low=int((out["IncomeGroup"] == "Low income").sum()),
+                     low_start=med.loc["Low income", "start"], low_end=med.loc["Low income", "end"],
+                     lm_start=med.loc["Lower middle income", "start"],
+                     lm_end=med.loc["Lower middle income", "end"],
+                     high_start=med.loc["High income", "start"], high_end=med.loc["High income", "end"],
+                     gap0=gap0, gap1=gap1, closed=(gap0 - gap1) / gap0 * 100))
+S = pd.DataFrame(rows).set_index("indicator")
+prim, lsec, sec, ter = S.loc[PRIM], S.loc[LSEC], S.loc[SECO], S.loc[TERT]
+ter_high_gain = ter.high_end - ter.high_start
+lic_min, lic_max = int(S["n_low"].min()), int(S["n_low"].max())
+
+# ---- regions: median start / end and number of countries, 6 regions ----
+REG = {}
+for label, (out, panel) in DATA.items():
+    r = out[out["Region"].isin(REGION_LABEL)].groupby("Region").agg(
+        n=("start", "size"), start=("start", "median"), end=("end", "median"))
+    REG[label] = r.sort_values("end")
+ssa_p, sa_l = REG[PRIM].loc["Sub-Saharan Africa"], REG[LSEC].loc["South Asia"]
+ssa_l, ssa_t = REG[LSEC].loc["Sub-Saharan Africa"], REG[TERT].loc["Sub-Saharan Africa"]
+sa_n = [int(REG[l].loc["South Asia", "n"]) for l in labels]
+sa_n_min, sa_n_max = min(sa_n), max(sa_n)
+
+# ---- gender: female / male ratio for each country, then the median by income group ----
+SEX = {
+    PRIM: ("Primary completion rate, female (% of relevant age group)",
+           "Primary completion rate, male (% of relevant age group)"),
+    LSEC: ("Lower secondary completion rate, female (% of relevant age group)",
+           "Lower secondary completion rate, male (% of relevant age group)"),
+    SECO: ("School enrollment, secondary, female (% gross)",
+           "School enrollment, secondary, male (% gross)"),
+    TERT: ("School enrollment, tertiary, female (% gross)",
+           "School enrollment, tertiary, male (% gross)"),
+}
+income = meta.set_index("Country Code")["IncomeGroup"]
+
+
+def build_ratio(female_name, male_name):
+    """Yearly female/male ratio per country; only countries with both series."""
+    fo, fp = build(female_name, min_valid=0)
+    mo, mp = build(male_name, min_valid=0)
+    fp, mp = fp.drop(columns="IncomeGroup"), mp.drop(columns="IncomeGroup")
+    fp.index, mp.index = fo["Country Code"].values, mo["Country Code"].values
+    common = fp.index.intersection(mp.index)
+    ratio = fp.loc[common] / mp.loc[common]
+    ratio["IncomeGroup"] = income.reindex(common).values
+    return ratio
+
+
+RATIO = {label: build_ratio(*names) for label, names in SEX.items()}
+PAR = {}
+for label, ratio in RATIO.items():
+    g = ratio.groupby("IncomeGroup")
+    PAR[label] = pd.DataFrame({"start": g[2000].median(), "end": g[2019].median(),
+                               "n": g.size()}).loc[GROUPS]
+par_p, par_l, par_s, par_t = PAR[PRIM], PAR[LSEC], PAR[SECO], PAR[TERT]
+HILITE = "#d9480f"                    # highlight colour for the country chosen in the sidebar
+
+# ---------------------------------------------------------------
+# Data for the interactive controls (sidebar): every country's
+# yearly series for each level x (all / female / male), embedded
+# in the page so the controls can recompute medians in the browser.
+# ---------------------------------------------------------------
+SEXES = ["All", "Female", "Male"]
+DATA_S = {}
+for li, label in enumerate(labels):
+    DATA_S[(li, 0)] = DATA[label]
+    fem, mal = SEX[label]
+    DATA_S[(li, 1)] = build(fem, min_valid=0)
+    DATA_S[(li, 2)] = build(mal, min_valid=0)
+
+YEARS = list(range(2000, 2020))
+names = raw.drop_duplicates("Country Code").set_index("Country Code")["Country Name"]
+assert set(meta["IncomeGroup"]) <= set(GROUPS)
+
+
+def row_list(values):
+    return [None if pd.isna(v) else round(float(v), 2) for v in values]
+
+
+EDU = dict(
+    years=YEARS, levels=labels, sexes=SEXES, groups=GROUPS,
+    regions=[dict(key=k, label=v) for k, v in REGION_LABEL.items()],
+    countries={c: dict(n=names[c], r=r, g=GROUPS.index(g))
+               for c, r, g in zip(meta["Country Code"], meta["Region"], meta["IncomeGroup"])},
+    d={}, spend={}, jit={})
+for (li, si), (out, panel) in DATA_S.items():
+    vals = panel[YEARS]
+    EDU["d"][f"{li}|{si}"] = {c: row_list(r) for c, r in zip(out["Country Code"], vals.values)}
+
+# ---- public investment: two measures, first value in 2000-04 and latest in 2015-19 ----
+SPEND = {
+    0: dict(name="Government expenditure on education, total (% of GDP)",
+            title="Public education spending, % of GDP", short="% of GDP", bench=4,
+            note="Benchmark: 4% of GDP (low end of the 4 to 6% range)"),
+    1: dict(name="Government expenditure on education, total (% of government expenditure)",
+            title="Share of government spending going to education (%)", short="% of government spending", bench=15,
+            note="Benchmark: 15% of government spending (low end of the 15 to 20% range)"),
+}
+SP = {m: build(spec["name"])[0] for m, spec in SPEND.items()}
+rng = np.random.default_rng(7)
+for code in meta["Country Code"]:
+    EDU["jit"][code] = round(float(rng.uniform(-0.3, 0.3)), 3)
+for m, out in SP.items():
+    for p, col in ((0, "start"), (1, "end")):
+        EDU["spend"][f"{m}|{p}"] = {c: round(float(v), 2) for c, v in zip(out["Country Code"], out[col])}
+
+
+def spstat(m):
+    out, bench = SP[m], SPEND[m]["bench"]
+    t = out.groupby("IncomeGroup")[["start", "end"]].median().reindex(GROUPS)
+    n = out.groupby("IncomeGroup").size().reindex(GROUPS)
+    meet0 = out.assign(ok=out["start"] >= bench).groupby("IncomeGroup")["ok"].mean().reindex(GROUPS) * 100
+    meet1 = out.assign(ok=out["end"] >= bench).groupby("IncomeGroup")["ok"].mean().reindex(GROUPS) * 100
+    return dict(t=t, n=n, meet0=meet0, meet1=meet1)
+
+
+gdp, gov = spstat(0), spstat(1)
+
+# ---------------------------------------------------------------
+# Level-specific text for each tab, written from the data so the numbers always match the charts.
+# ---------------------------------------------------------------
+SHORT = ["Primary completion", "Lower secondary completion", "Secondary enrollment", "Tertiary enrollment"]
+TEXT = {}
+for li, label in enumerate(labels):
+    r, reg = S.loc[label], REG[label]
+    if r["closed"] >= 10:
+        title = f"{SHORT[li]}: low-income countries closed {r['closed']:.0f}% of the gap to high income"
+    else:
+        title = f"{SHORT[li]}: the gap to high-income countries grew from {r['gap0']:.0f} to {r['gap1']:.0f} points"
+    low = f"Low-income countries went from <b>{r['low_start']:.0f}%</b> to <b>{r['low_end']:.0f}%</b>"
+    low += (f", closing <b>{r['closed']:.0f}%</b> of the gap to high-income countries."
+            if r["closed"] >= 0 else ", but the gap to high-income countries got bigger.")
+    c1 = f"<ul><li>{low}</li></ul>"
+    behind = reg.iloc[0]
+    bname = REGION_LABEL[reg.index[0]]
+    gname = (reg["end"] - reg["start"]).idxmax()
+    if gname == reg.index[0]:
+        region_line = (f"<b>{bname}</b> is furthest behind ({behind['start']:.0f}% to {behind['end']:.0f}%) "
+                       f"and also gained the most.")
+    else:
+        region_line = (f"<b>{bname}</b> is still furthest behind ({behind['start']:.0f}% to {behind['end']:.0f}%), "
+                       f"while {REGION_LABEL[gname]} gained the most.")
+    c2 = f"<ul><li>{region_line}</li></ul>"
+    TEXT[str(li)] = dict(title=title, c1=c1, c2=c2)
+EDU["text"] = TEXT
+```
+
+## Row {height=210}
+
+::: {.card .section-card}
+<div class="section-title">Did poorer countries catch up in school?</div>
+
+Between 2000 and 2019, low-income countries closed a large share of their education gap with
+high-income countries. This page follows that story one level of education at a time. Use the controls below to filter income groups, find a country, or look at girls and boys, then use the tabs to move between levels, public investment and the takeaways. *Data: World Bank World Development Indicators
+(2021 release), UNESCO Institute for Statistics, `{python} n_countries` countries, 2000 to 2019.*
+:::
+
+## Row {.tab-top height=150}
+
+::: {.card}
+```{=html}
+<div class="tabbar">
+  <button class="tabbtn on" data-i="0">Primary completion</button>
+  <button class="tabbtn" data-i="1">Lower secondary completion</button>
+  <button class="tabbtn" data-i="2">Secondary enrollment</button>
+  <button class="tabbtn" data-i="3">Tertiary enrollment</button>
+  <button class="tabbtn" data-i="4">Public investment</button>
+  <button class="tabbtn" data-i="5">Takeaways</button>
+</div>
+<div id="ctl-wrap">
+<div class="topbar">
+  <div class="blk">
+    <div class="ctl-h">Income groups</div>
+    <div class="chk">
+      <label><input type="checkbox" name="ctl-group" value="0" checked><i class="sw" style="background:#84b9f3"></i>Low</label>
+      <label><input type="checkbox" name="ctl-group" value="1" checked><i class="sw" style="background:#338ced"></i>Lower middle</label>
+      <label><input type="checkbox" name="ctl-group" value="2" checked><i class="sw" style="background:#1b64be"></i>Upper middle</label>
+      <label><input type="checkbox" name="ctl-group" value="3" checked><i class="sw" style="background:#0e3d7e"></i>High</label>
+    </div>
+  </div>
+  <div class="blk">
+    <div class="ctl-h">Find a country</div>
+    <input id="ctl-country" list="ctl-country-list" placeholder="Type a country name" autocomplete="off">
+    <datalist id="ctl-country-list"></datalist>
+    <button id="ctl-country-clear" class="lnk">Clear</button>
+    <span id="ctl-country-status" class="ctl-n"></span>
+  </div>
+  <div class="blk">
+    <div class="ctl-h">Girls, boys or everyone</div>
+    <div class="seg" id="ctl-sex"><button class="on" data-v="0">Everyone</button><button data-v="1">Girls</button><button data-v="2">Boys</button></div>
+  </div>
+</div>
+</div>
+```
+:::
+
+## Row {.tab-levels height=95}
+
+::: {.card .section-card}
+<div class="section-title" id="lvl-title"></div>
+
+:::
+
+## Row {.tab-levels height=660}
+
+```{python}
+#| title: "Explore: median by income group, and the gap behind high-income countries"
+# Left: median by income group each year. Right: gap below the high-income level, in %.
+# The level comes from the tab; sex and income groups come from the controls at the top. Each (level, sex) has its own set of
+# traces here; the page script switches which set is visible.
+fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.09,
+                    subplot_titles=("Median: " + labels[0] + " (All)", "Gap: % below the high-income level"))
+notes = {}
+for li, label in enumerate(labels):
+    for si in range(3):
+        out, panel = DATA_S[(li, si)]
+        on = (li == 0 and si == 0)
+        med = panel.groupby("IncomeGroup").median().reindex(GROUPS)
+        years = [int(c) for c in med.columns]
+        cnt = panel.groupby("IncomeGroup").size()
+        hi = med.loc["High income"]
+        for gi, g in enumerate(GROUPS):
+            fig = fig.add_trace(go.Scatter(
+                x=years, y=med.loc[g].tolist(), mode="lines", name=g, legendgroup=g, visible=on,
+                line=dict(color=COLOR[g], width=3),
+                hovertemplate=f"{g} (n={cnt.get(g, 0)})<br>%{{x}}: %{{y:.1f}}<extra></extra>",
+                meta=dict(c="c1", l=li, s=si, g=gi, k="line")), row=1, col=1)
+        for gi, g in enumerate(GROUPS[:-1]):
+            fig = fig.add_trace(go.Scatter(
+                x=years, y=((hi - med.loc[g]) / hi * 100).tolist(), mode="lines", name=g, legendgroup=g,
+                showlegend=False, visible=on, line=dict(color=COLOR[g], width=3),
+                hovertemplate=f"{g}<br>%{{x}}: %{{y:.0f}}% below high income<extra></extra>",
+                meta=dict(c="c1", l=li, s=si, g=gi, k="gap")), row=1, col=2)
+        if li < 2:
+            fig = fig.add_trace(go.Scatter(
+                x=[2000, 2019], y=[100, 100], mode="lines", name="100% = every child completes",
+                visible=on, hoverinfo="skip", line=dict(color="#888888", width=1.5, dash="dash"),
+                meta=dict(c="c1", l=li, s=si, k="ceil")), row=1, col=1)
+        s0, e0 = out.groupby("IncomeGroup")[["start", "end"]].median().loc["Low income"]
+        low = e0 < 20
+        notes[f"{li}|{si}"] = dict(text=f"<b>Low income<br>{s0:.0f}% → {e0:.0f}%</b>", y=float(e0),
+                                   yanchor="bottom" if low else "top", yshift=8 if low else -12)
+# placeholders the "Find a country" box fills in
+fig = fig.add_trace(go.Scatter(x=[], y=[], mode="lines", name="", visible=False,
+                               line=dict(color=HILITE, width=3, dash="dot"),
+                               hovertemplate="%{fullData.name}<br>%{x}: %{y:.1f}<extra></extra>",
+                               meta=dict(c="c1", k="ctry")), row=1, col=1)
+fig = fig.add_trace(go.Scatter(x=[], y=[], mode="lines", name="", visible=False, showlegend=False,
+                               line=dict(color=HILITE, width=3, dash="dot"),
+                               hovertemplate="%{fullData.name}<br>%{x}: %{y:.1f}<extra></extra>",
+                               meta=dict(c="c1", k="ctrygap")), row=1, col=2)
+fig = fig.add_annotation(text=notes["0|0"]["text"], x=2018.6, y=notes["0|0"]["y"], xref="x", yref="y",
+                         xanchor="right", yanchor=notes["0|0"]["yanchor"], yshift=notes["0|0"]["yshift"],
+                         showarrow=False, font=dict(size=12))
+fig = fig.update_layout(
+    template=TEMPLATE, hovermode="x unified",
+    legend=dict(orientation="h", y=-0.15, x=0),
+    margin=dict(t=60, b=50, l=75, r=20),
+    meta=dict(id="lines", notes=notes))
+fig = fig.update_xaxes(range=[1999.5, 2019.5], tickvals=[2000, 2005, 2010, 2015, 2019])
+fig = fig.update_yaxes(rangemode="tozero")
+fig
+```
+
+::: {.card title="Takeaway" width="32%"}
+<div id="txt-c1"></div>
+
+:::
+
+## Row {.tab-levels height=640}
+
+```{python}
+#| title: "Explore: where each region started, where it is now, and the high-income benchmark"
+# Dumbbell chart. The traces below are empty shells: the sidebar script computes each region's
+# median from the embedded country data (level, sex, income groups) and fills them in.
+fig = go.Figure()
+fig = fig.add_trace(go.Scatter(x=[], y=[], mode="lines", hoverinfo="skip", showlegend=False,
+                               line=dict(color="#bdbdbd", width=4), meta=dict(k="conn")))
+fig = fig.add_trace(go.Scatter(
+    x=[], y=[], mode="markers", name="Start (2000-04)",
+    marker=dict(size=13, color="#84b9f3", line=dict(width=1, color="white")),
+    hovertemplate="<b>%{customdata[0]}</b> (n=%{customdata[1]} countries)"
+                  "<br>Start median: %{x:.1f}<extra></extra>", meta=dict(k="start")))
+fig = fig.add_trace(go.Scatter(
+    x=[], y=[], mode="markers", name="Latest (2015-19)",
+    marker=dict(size=13, color="#1757ac", line=dict(width=1, color="white")),
+    hovertemplate="<b>%{customdata[0]}</b> (n=%{customdata[1]} countries)"
+                  "<br>Median: %{x:.1f}<extra></extra>", meta=dict(k="end")))
+fig = fig.add_trace(go.Scatter(
+    x=[], y=[], mode="lines", name="High-income median",
+    line=dict(color="#333333", width=2, dash="dash"),
+    hovertemplate="High-income median: %{x:.1f}<extra></extra>", meta=dict(k="hi")))
+fig = fig.add_trace(go.Scatter(                      # the country chosen in the sidebar
+    x=[], y=[], mode="markers", name="", visible=False,
+    marker=dict(size=17, symbol="star", color=HILITE, line=dict(width=1, color="white")),
+    hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[2]}<br>%{customdata[3]:.1f} → %{customdata[4]:.1f}"
+                  "<extra></extra>", meta=dict(k="ctry")))
+fig = fig.add_trace(go.Scatter(
+    x=[], y=[], mode="markers", name="", visible=False, showlegend=False,
+    marker=dict(size=12, symbol="diamond-open", color=HILITE, line=dict(width=2)),
+    hovertemplate="<b>%{customdata[0]}</b><br>Start: %{x:.1f}<extra></extra>", meta=dict(k="ctry0")))
+fig = fig.update_layout(
+    template=TEMPLATE, hovermode="closest",
+    xaxis=dict(title="Median across countries in the region", range=[0, 112]),
+    yaxis=dict(range=[5.5, -0.5], showgrid=False, zeroline=False),
+    legend=dict(orientation="h", y=-0.14, x=0),
+    margin=dict(t=30, b=70, l=190, r=20),
+    meta=dict(id="regions", edu=EDU))
+fig
+```
+
+::: {.card title="Takeaway" width="32%"}
+<div id="txt-c2"></div>
+
+:::
+
+## Row {.tab-invest .tab-hidden height=95}
+
+::: {.card .section-card}
+<div class="section-title">What they invested: low-income countries raised education spending toward the high-income level</div>
+
+:::
+
+## Row {.tab-invest .tab-hidden height=740}
+
+```{python}
+#| title: "Explore: how much each country invests in education, by income group"
+# Dot plot: one dot per country (jittered sideways so dots do not overlap), a bar for the group
+# median, and a dashed line for the international benchmark. Only countries with a value in both
+# periods are used, so 2000-04 and 2015-19 show the same countries.
+fig = go.Figure()
+relay = {}
+TICK4 = {"Low income": "Low<br>income", "Lower middle income": "Lower-middle<br>income",
+         "Upper middle income": "Upper-middle<br>income", "High income": "High<br>income"}
+for m, spec in SPEND.items():
+    out = SP[m]
+    for p, col in ((0, "start"), (1, "end")):
+        on = (m == 0 and p == 1)
+        for gi, g in enumerate(GROUPS):
+            sub = out[out["IncomeGroup"] == g]
+            fig = fig.add_trace(go.Scatter(
+                x=[gi + EDU["jit"][c] for c in sub["Country Code"]], y=sub[col].round(2).tolist(),
+                mode="markers", name=g, showlegend=False, visible=on,
+                marker=dict(size=9, color=COLOR[g], opacity=0.8, line=dict(width=1, color="white")),
+                customdata=np.stack([sub["Country"], sub["Region"]], axis=1),
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{y:.1f}<extra></extra>",
+                meta=dict(c="c4", m=m, p=p, g=gi, k="dots")))
+            fig = fig.add_trace(go.Scatter(
+                x=[gi - 0.36, gi + 0.36], y=[float(sub[col].median())] * 2, mode="lines",
+                name="Group median", legendgroup="median", showlegend=(gi == 0), visible=on,
+                line=dict(color="#111111", width=4),
+                hovertemplate=f"{g} median: {sub[col].median():.1f}<extra></extra>",
+                meta=dict(c="c4", m=m, p=p, g=gi, k="med")))
+        fig = fig.add_trace(go.Scatter(
+            x=[-0.5, 3.5], y=[spec["bench"]] * 2, mode="lines", name=spec["note"], visible=on,
+            hoverinfo="skip", line=dict(color="#666666", width=1.5, dash="dash"),
+            meta=dict(c="c4", m=m, p=p, k="bench")))
+        n = out.groupby("IncomeGroup").size().reindex(GROUPS)
+        relay[f"{m}|{p}"] = dict(
+            ytitle=spec["title"], ticktext=[f"{TICK4[g]}<br>(n={int(n[g])})" for g in GROUPS])
+fig = fig.add_trace(go.Scatter(
+    x=[], y=[], mode="markers", name="", visible=False,
+    marker=dict(size=17, symbol="star", color=HILITE, line=dict(width=1, color="white")),
+    hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{y:.1f}<extra></extra>",
+    meta=dict(c="c4", k="ctry")))
+r0 = relay["0|1"]
+# The measure and period switches live inside the chart. They only record which button was
+# pressed ("skip"); the page script then shows the matching set of dots.
+fig = fig.update_layout(
+    template=TEMPLATE, hovermode="closest",
+    updatemenus=[
+        dict(type="buttons", name="measure", direction="right", active=0, showactive=True,
+             x=0.0, xanchor="left", y=1.16, yanchor="top",
+             buttons=[dict(label=SPEND[0]["short"], method="skip"), dict(label=SPEND[1]["short"], method="skip")]),
+        dict(type="buttons", name="period", direction="right", active=1, showactive=True,
+             x=0.40, xanchor="left", y=1.16, yanchor="top",
+             buttons=[dict(label="2000-04", method="skip"), dict(label="2015-19", method="skip")])],
+    xaxis=dict(range=[-0.55, 3.55], tickvals=[0, 1, 2, 3], ticktext=r0["ticktext"],
+               showgrid=False, zeroline=False),
+    yaxis=dict(title=SPEND[0]["title"], rangemode="tozero"),
+    legend=dict(orientation="h", y=-0.2, x=0),
+    margin=dict(t=85, b=110, l=75, r=20),
+    meta=dict(id="invest", relay=relay))
+fig
+```
+
+::: {.card title="Takeaway" width="32%"}
+- Low-income countries raised education spending from
+  **`{python} f"{gdp['t'].loc['Low income', 'start']:.1f}"`%** to **`{python} f"{gdp['t'].loc['Low income', 'end']:.1f}"`%**
+  of GDP, while high-income countries stayed around `{python} f"{gdp['t'].loc['High income', 'end']:.1f}"`%.
+:::
+
+## Row {.tab-take .tab-hidden height=95}
+
+::: {.card .section-card}
+<div class="section-title">Takeaways: low-income countries are catching up</div>
+
+:::
+
+## Row {.tab-take .tab-hidden height=200}
+
+```{python}
+#| content: valuebox
+#| title: "Low-income primary completion (median)"
+dict(icon="mortarboard", color="#1b64be",
+     value=f"{prim.low_start:.0f}% → {prim.low_end:.0f}%")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Primary completion gap to high income closed"
+dict(icon="graph-down-arrow", color="#1b64be", value=f"{prim.closed:.0f}%")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Low-income girls vs boys, primary completion"
+dict(icon="people", color="#1b64be",
+     value=f"{par_p.loc['Low income', 'start']:.2f} → {par_p.loc['Low income', 'end']:.2f}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Tertiary gap to high income (points)"
+dict(icon="graph-up-arrow", color="#c43b3c", value=f"{ter.gap0:.0f} → {ter.gap1:.0f}")
+```
+
+## Row {.tab-take .tab-hidden height=530}
+
+::: {.card title="What we found"}
+- Low-income countries are catching up at the basics. Primary completion went from
+  `{python} f"{prim.low_start:.0f}"`% to `{python} f"{prim.low_end:.0f}"`%, closing
+  `{python} f"{prim.closed:.0f}"`% of the gap to high-income countries.
+- They also spent more on education, from
+  `{python} f"{gdp['t'].loc['Low income', 'start']:.1f}"`% to `{python} f"{gdp['t'].loc['Low income', 'end']:.1f}"`% of GDP.
+- University is the exception. The gap to high-income countries grew from
+  `{python} f"{ter.gap0:.0f}"` to `{python} f"{ter.gap1:.0f}"` points.
+:::
+
+::: {.card title="What to keep in mind"}
+- Income groups are today's labels, so a country that got rich after 2000 counts as high income.
+- Only countries with data in both 2000-04 and 2015-19 are included, so the low-income lines
+  rest on just `{python} lic_min` to `{python} lic_max` countries.
+- These charts show what changed, not why.
+:::
