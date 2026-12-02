@@ -57,11 +57,234 @@ To address some of these gaps and ensure that the dashboard included the necessa
 1. **Economic Development**
    
     - [GDP Per Capita](https://data.worldbank.org/indicator/NY.GDP.PCAP.CD): Additional data retrieved from the World Bank, as this indicator was not included in the original dataset.
-
 :::
 
-## Row
+## Row {height=8%}
 
-::: {.card title="Key Insights" .flow}
-[Key insights to be added.]
+::: {.card}
+<h2 style="text-align:center;">Overall findings</h2>
+:::
+
+```{python}
+#| include: false
+import pandas as pd
+import plotly.express as px
+import numpy as np
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+```
+
+
+```{python}
+#| include: false
+df_gdp = pd.read_csv("../project2.1/otherDataSources/gdpPerCapita/data.csv", skiprows=4)
+
+# Keep country information and years 1999–2019
+year_columns_gdp = [str(year) for year in range(1999, 2020)]
+
+df_gdp = df_gdp[["Country Name", "Country Code"] + year_columns_gdp]
+
+# Drop rows that are entirely null
+df_gdp = df_gdp.dropna(axis=0, how="all")
+
+# Drop columns that are entirely null
+df_gdp = df_gdp.dropna(axis=1, how="all")
+
+# Load World Bank country metadata
+country_metadata = pd.read_csv("../project2.1/otherDataSources/gdpPerCapita/Metadata_Country.csv")
+
+# Get codes belonging to individual countries/economies
+country_codes = country_metadata.loc[
+    country_metadata["Region"].notna() &
+    country_metadata["IncomeGroup"].notna(),
+    "Country Code"
+]
+
+# Keep only individual countries/economies in GDP dataset
+df_gdp = df_gdp[df_gdp["Country Code"].isin(country_codes)]
+
+# Remove all rows containing at least one null value
+df_gdp = df_gdp.dropna().reset_index(drop=True)
+
+
+```
+
+
+## Row {height=520px}
+
+### Column {width=70%}
+```{python}
+#| title: "GDP per Capita: 1999 vs 2019"
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+maps = df_gdp[["Country Name", "Country Code", "1999", "2019"]].copy()
+maps["1999"] = pd.to_numeric(maps["1999"], errors="coerce").clip(upper=100000)   # 100k+ all show as darkest blue
+maps["2019"] = pd.to_numeric(maps["2019"], errors="coerce").clip(upper=100000)
+
+fig = make_subplots(rows=1, cols=2, specs=[[{"type": "choropleth"}, {"type": "choropleth"}]],
+                    subplot_titles=["<b>1999</b>", "<b>2019</b>"], horizontal_spacing=0.01)
+
+for col, year in [(1, "1999"), (2, "2019")]:
+    fig = fig.add_trace(go.Choropleth(
+        locations=maps["Country Code"], z=maps[year], text=maps["Country Name"],
+        coloraxis="coloraxis", marker_line_color="#555555", marker_line_width=0.5,
+        hovertemplate="<b>%{text}</b><br>GDP per capita: $%{z:,.0f}<extra></extra>"), row=1, col=col)
+
+geo = dict(showframe=False, showcoastlines=True, showland=True, landcolor="white",
+           projection_type="equirectangular", lataxis_range=[-58, 85])
+fig = fig.update_geos(**geo)
+fig = fig.update_layout(
+    coloraxis=dict(colorscale="Blues", cmin=0, cmax=100000,
+                   colorbar=dict(title=dict(text="GDP per Capita (US$)", side="right"),
+                                 tickvals=[0, 25000, 50000, 75000, 100000],
+                                 ticktext=["$0", "25k", "50k", "75k", "100k+"], len=0.8, thickness=18)),
+    margin=dict(l=0, r=0, t=40, b=0), height=420)
+fig = fig.update_annotations(font_size=20)
+fig.show(config={"staticPlot": True})   # static: no zoom, hover or toolbar
+```
+
+### Column {width=30%}
+::: {.card title="What the maps show"}
+**Only western countries continued to develop.**
+
+Richer countries in North America and Western Europe moved into the darkest blue between 1999 and 2019, while most of Africa and South Asia barely changed color.
+:::
+
+
+## Row {height=520px}
+
+### Column {width=70%}
+```{python}
+#| title: "University enrollment: low-income countries improved, but the gap grew"
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+raw = pd.read_csv("allDataFiles/education/education-raw-2021.csv", skiprows=4)
+raw = raw.loc[:, ~raw.columns.str.startswith("Unnamed")]
+meta = pd.read_csv("allDataFiles/education/Metadata_Country_API_4_DS2_en_csv_v2_3054086.csv", encoding="utf-8-sig")
+meta = meta[meta["Region"].notna() & meta["IncomeGroup"].notna()][["Country Code", "IncomeGroup"]]
+
+GROUPS = ["Low income", "Lower middle income", "Upper middle income", "High income"]
+COLOR = {"Low income": "#e03131",            # red
+         "Lower middle income": "#257de0",   # blue
+         "Upper middle income": "#2f9e44",   # green
+         "High income": "#000000"}           # black
+YEAR_COLS = [str(y) for y in range(2000, 2020)]
+START_COLS = [str(y) for y in range(2000, 2005)]
+END_COLS = [str(y) for y in range(2019, 2014, -1)]
+
+d = raw[raw["Indicator Name"] == "School enrollment, tertiary (% gross)"].merge(meta, on="Country Code")
+vals = d[YEAR_COLS].astype(float)
+start = vals[START_COLS].bfill(axis=1).iloc[:, 0]
+end = vals[END_COLS].bfill(axis=1).iloc[:, 0]
+keep = start.notna() & end.notna()
+vals, income = vals[keep], d.loc[keep, "IncomeGroup"]
+
+panel = vals.interpolate(axis=1, limit_area="inside").ffill(axis=1).bfill(axis=1)
+panel.columns = [int(c) for c in panel.columns]
+med = panel.groupby(income.values).median().reindex(GROUPS)
+years = med.columns.tolist()
+gap = med.loc["High income"] - med
+
+fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.1,
+                    subplot_titles=("Median university enrollment (% of college-age people)",
+                                    "How far behind high-income countries (percentage points)"))
+for g in GROUPS:
+    fig = fig.add_trace(go.Scatter(x=years, y=med.loc[g], mode="lines", name=g,
+                                   line=dict(color=COLOR[g], width=3)), row=1, col=1)
+    fig = fig.add_annotation(x=2019, y=med.loc[g, 2019], text=f"<b>{med.loc[g, 2019]:.0f}%</b>", xref="x", yref="y",
+                             xanchor="left", xshift=6, showarrow=False, font=dict(color=COLOR[g], size=12))
+for g in GROUPS[:-1]:
+    fig = fig.add_trace(go.Scatter(x=years, y=gap.loc[g], mode="lines", name=g, showlegend=False,
+                                   line=dict(color=COLOR[g], width=3)), row=1, col=2)
+
+# label EVERY line in the gap panel at both ends
+for g in GROUPS[:-1]:
+    fig = fig.add_annotation(x=2000, y=gap.loc[g, 2000], text=f"<b>{gap.loc[g, 2000]:.0f}</b>", xref="x2", yref="y2",
+                             xanchor="left", yshift=(-16 if g == "Low income" else 14), showarrow=False,
+                             font=dict(color=COLOR[g], size=12))
+    fig = fig.add_annotation(x=2019, y=gap.loc[g, 2019], text=f"<b>{gap.loc[g, 2019]:.0f}</b>", xref="x2", yref="y2",
+                             xanchor="right", yshift=14, showarrow=False, font=dict(color=COLOR[g], size=12))
+
+fig = fig.update_layout(template="plotly_white", font=dict(family="Arial, Helvetica, sans-serif", size=13, color="#333333"),
+                        legend=dict(orientation="h", y=-0.18, x=0, entrywidth=170, entrywidthmode="pixels"),
+                        height=440, margin=dict(t=50, b=80, l=70, r=50))
+fig = fig.update_xaxes(range=[1999.5, 2020.5], tickvals=[2000, 2005, 2010, 2015, 2019])
+fig = fig.update_yaxes(rangemode="tozero")
+fig = fig.update_yaxes(range=[0, float(gap.max().max()) * 1.15], row=1, col=2)
+fig.show(config={"staticPlot": True})
+```
+
+### Column {width=30%}
+::: {.card title="What the chart shows"}
+**Poorer countries are in school more than ever, but they're only catching up at the basics.**
+
+The poorest countries have made real progress. Low-income countries doubled primary completion (31% to 61%) and raised spending on education. At university level, though, high-income countries moved much faster, so the gap with low-income countries grew from 48 to 63 points. Only upper-middle-income countries (the gap shrank from 25 to 19 points) are really closing in on the rich.
+:::
+
+
+
+## Row {height=520px}
+
+### Column {width=70%}
+```{python}
+#| title: "Sub-Saharan Africa gained the most in Life Expectancy but still trails"
+import pandas as pd
+import plotly.graph_objects as go
+
+hdf = pd.read_csv("allDataFiles/health/life_expectancy.csv").dropna(subset=["life_exp"])
+
+# Median country per region in 1999 and 2019
+reg = (hdf[hdf.year.isin([1999, 2019])]
+       .groupby(["region", "year"]).life_exp.median()
+       .unstack().sort_values(2019))
+reg["gain"] = reg[2019] - reg[1999]
+world_2019 = hdf[hdf.year == 2019].life_exp.median()
+
+BLUE, BLUE_LIGHT = "#257de0", "#84b9f3"
+ORANGE, ORANGE_LIGHT = "#e8590c", "#f7b58a"
+
+fig = go.Figure()
+for name, row in reg.iterrows():
+    ssa = name == "Sub-Saharan Africa"
+    fig = fig.add_trace(go.Scatter(
+        x=[row[1999], row[2019]], y=[name, name], mode="lines+markers", showlegend=False,
+        line=dict(color=ORANGE if ssa else BLUE, width=3),
+        marker=dict(size=[9, 13], color=[ORANGE_LIGHT if ssa else BLUE_LIGHT, ORANGE if ssa else BLUE],
+                    line=dict(color="white", width=1.5)),
+        hovertemplate=f"<b>{name}</b><br>1999: {row[1999]:.1f} yrs<br>2019: {row[2019]:.1f} yrs"
+                      f"<br>Gain: +{row.gain:.1f} yrs<extra></extra>"))
+    fig = fig.add_annotation(x=row[2019], y=name, text=f"<b>+{row.gain:.1f}</b>", showarrow=False,
+                             xanchor="left", xshift=14, font=dict(size=12, color="#444"))
+
+# World median reference line
+fig = fig.add_vline(x=world_2019, line=dict(color="#888", dash="dash", width=1.5))
+fig = fig.add_annotation(x=world_2019, y=0.02, yref="paper", text=f"World median 2019: {world_2019:.1f}",
+                         showarrow=False, xanchor="left", yanchor="bottom", xshift=5, font=dict(size=11, color="#666"))
+
+# Legend for the two dot shades
+for label, color, size in [("1999", BLUE_LIGHT, 9), ("2019", BLUE, 13)]:
+    fig = fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=label,
+                                   marker=dict(color=color, size=size)))
+
+fig = fig.update_layout(
+    template="simple_white", height=480,
+    font=dict(family="Helvetica, Arial, sans-serif", size=13, color="#191919"),
+    legend=dict(orientation="h", x=0, y=-0.2, entrywidth=90, entrywidthmode="pixels"),
+    margin=dict(l=180, r=60, t=30, b=90),
+    hoverlabel=dict(bgcolor="white"),
+)
+fig = fig.update_xaxes(title="Median life expectancy at birth (years)", range=[48, 87],
+                       showgrid=True, gridcolor="#eee", dtick=5)
+fig = fig.update_yaxes(title=None)
+fig.show(config={"staticPlot": True})
+```
+
+### Column {width=30%}
+::: {.card title="What the chart shows"}
+**Everyone is living longer, and the poorest region is catching up fastest, but it still trails.**
+
+Sub-Saharan Africa gained the most of any region (median country 51.0 to 62.9 years, nearly 12 years). It still sits about 11 years below the world median in 2019. Health is the one area where the gap between rich and poor regions has started to close, though it isn't closed.
 :::
